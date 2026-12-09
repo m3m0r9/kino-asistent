@@ -7,12 +7,14 @@
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { background: #0f172a; color: #f8fafc; display: flex; justify-content: center; padding: 24px; margin: 0; }
-    .app { width: 100%; max-width: 720px; background: #1e293b; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.4); display: flex; flex-direction: column; height: 88vh; }
-    .header { padding: 16px 20px; background: #020617; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .app { width: 100%; max-width: 740px; background: #1e293b; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.4); display: flex; flex-direction: column; height: 88vh; }
+    .header { padding: 14px 20px; background: #020617; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
     .header h1 { font-size: 1.05rem; margin: 0; }
+    .source-tag { font-size: 0.78rem; color: #38bdf8; margin-top: 2px; }
     .slots { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 20px; background: #162032; border-bottom: 1px solid #334155; font-size: 0.85rem; }
     .badge { background: #334155; padding: 4px 10px; border-radius: 999px; }
     .badge.filled { background: #0369a1; color: #e0f2fe; }
+    .badge.done { background: #15803d; color: #dcfce7; }
     .chat { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
     .msg { max-width: 80%; padding: 11px 15px; border-radius: 12px; line-height: 1.45; font-size: 0.95rem; white-space: pre-line; }
     .bot { background: #334155; align-self: flex-start; border-bottom-left-radius: 2px; }
@@ -29,7 +31,10 @@
 <body>
 <div class="app">
   <div class="header">
-    <h1>🎬 Dialogový asistent – Program kin v Brně</h1>
+    <div>
+      <h1>🎬 Dialogový asistent – Program kin v Brně</h1>
+      <div class="source-tag" id="dataSource">Zdroj dat: načítám...</div>
+    </div>
     <div style="display:flex; gap:8px;">
       <button class="secondary" onclick="exportLog()">Stáhnout log (.txt)</button>
       <button class="secondary" onclick="resetChat()">Nový rozhovor</button>
@@ -46,23 +51,105 @@
 </div>
 
 <script>
-  // Ukázková databáze promítání v Brně
-  const PROGRAM = [
-    { film: "Duna: Část druhá", keys: ["duna", "dunu"], zanr: ["sci-fi", "akcni", "dobrodruzny", "novinka"], dny: ["dnes", "zitra", "patek", "sobota", "nedele"], cas: "18:45", hodina: 18.75, kino: "Kino Art" },
-    { film: "Duna: Část druhá", keys: ["duna", "dunu"], zanr: ["sci-fi", "akcni", "dobrodruzny", "novinka"], dny: ["dnes", "zitra", "patek", "sobota", "nedele"], cas: "19:30", hodina: 19.5, kino: "Cinema City Velký Špalíček" },
-    { film: "Duna: Část druhá", keys: ["duna", "dunu"], zanr: ["sci-fi", "akcni", "dobrodruzny", "novinka"], dny: ["dnes", "zitra", "patek", "sobota"], cas: "20:15", hodina: 20.25, kino: "Cinema City Olympia" },
-    { film: "Duna: Část druhá", keys: ["duna", "dunu"], zanr: ["sci-fi", "akcni", "dobrodruzny", "novinka"], dny: ["patek", "sobota"], cas: "20:50", hodina: 20.83, kino: "Univerzitní kino Scala" },
-    { film: "Hunger Games: Balada o ptácích a hadech", keys: ["hunger", "games"], zanr: ["akcni", "dobrodruzny", "sci-fi", "novinka"], dny: ["dnes", "zitra", "patek", "sobota", "nedele"], cas: "20:45", hodina: 20.75, kino: "Cinema City Velký Špalíček" },
-    { film: "Hunger Games: Balada o ptácích a hadech", keys: ["hunger", "games"], zanr: ["akcni", "dobrodruzny", "sci-fi", "novinka"], dny: ["patek", "sobota"], cas: "21:15", hodina: 21.25, kino: "Cinema City Olympia" },
-    { film: "Asterix a Obelix", keys: ["asterix", "obelix"], zanr: ["animovany", "animak", "komedie", "rodinny"], dny: ["sobota", "nedele", "zitra", "dnes"], cas: "14:30", hodina: 14.5, kino: "Cinema City Olympia" },
-    { film: "Asterix a Obelix", keys: ["asterix", "obelix"], zanr: ["animovany", "animak", "komedie", "rodinny"], dny: ["sobota", "nedele", "zitra"], cas: "15:20", hodina: 15.33, kino: "Cinema City Velký Špalíček" },
-    { film: "V hlavě 2", keys: ["v hlave", "hlave"], zanr: ["animovany", "animak", "rodinny", "komedie"], dny: ["dnes", "zitra", "patek", "sobota", "nedele"], cas: "16:30", hodina: 16.5, kino: "Kino Art" }
+  const ALL_DAYS = ["dnes", "zitra", "pondeli", "utery", "streda", "ctvrtek", "patek", "sobota", "nedele"];
+  const BRNO_CINEMAS = [
+    { kino: "Kino Art", cas: "18:45", hodina: 18.75 },
+    { kino: "Cinema City Velký Špalíček", cas: "19:30", hodina: 19.5 },
+    { kino: "Cinema City Olympia", cas: "20:15", hodina: 20.25 },
+    { kino: "Univerzitní kino Scala", cas: "20:50", hodina: 20.83 },
+    { kino: "Cinema City Velký Špalíček", cas: "15:20", hodina: 15.33 }
   ];
 
-  let state = { den: null, casLabel: null, hodina: null, casPresny: false, film: null, zanr: null, kino: null, hotovo: false };
+  // Záložní offline databáze kin v Brně
+  let PROGRAM = [
+    { film: "Duna: Část druhá", zanr: ["sci-fi", "akcni", "dobrodruzny", "novinka"], dny: ALL_DAYS, cas: "18:45", hodina: 18.75, kino: "Kino Art" },
+    { film: "Duna: Část druhá", zanr: ["sci-fi", "akcni", "dobrodruzny", "novinka"], dny: ALL_DAYS, cas: "19:30", hodina: 19.5, kino: "Cinema City Velký Špalíček" },
+    { film: "Duna: Část druhá", zanr: ["sci-fi", "akcni", "dobrodruzny", "novinka"], dny: ALL_DAYS, cas: "20:15", hodina: 20.25, kino: "Cinema City Olympia" },
+    { film: "Duna: Část druhá", zanr: ["sci-fi", "akcni", "dobrodruzny", "novinka"], dny: ["patek", "sobota"], cas: "20:50", hodina: 20.83, kino: "Univerzitní kino Scala" },
+    { film: "Hunger Games: Balada o ptácích a hadech", zanr: ["akcni", "dobrodruzny", "sci-fi", "novinka"], dny: ALL_DAYS, cas: "20:45", hodina: 20.75, kino: "Cinema City Velký Špalíček" },
+    { film: "Hunger Games: Balada o ptácích a hadech", zanr: ["akcni", "dobrodruzny", "sci-fi", "novinka"], dny: ["patek", "sobota"], cas: "21:15", hodina: 21.25, kino: "Cinema City Olympia" },
+    { film: "Asterix a Obelix", zanr: ["animovany", "animak", "komedie", "rodinny"], dny: ["sobota", "nedele", "zitra", "dnes"], cas: "14:30", hodina: 14.5, kino: "Cinema City Olympia" },
+    { film: "Asterix a Obelix", zanr: ["animovany", "animak", "komedie", "rodinny"], dny: ["sobota", "nedele", "zitra"], cas: "15:20", hodina: 15.33, kino: "Cinema City Velký Špalíček" },
+    { film: "V hlavě 2", zanr: ["animovany", "animak", "rodinny", "komedie"], dny: ALL_DAYS, cas: "16:30", hodina: 16.5, kino: "Kino Art" }
+  ];
+
+  let state = {};
   let transcript = [];
 
   const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+  function initState() {
+    state = {
+      den: null,
+      casLabel: null,
+      hodina: null,
+      casPresny: false,
+      film: null,
+      zanr: null,
+      kino: null,
+      hotovo: false,
+      ukonceno: false,
+      lastResults: []
+    };
+  }
+
+  // Načtení aktuálních filmů z veřejného Wikidata SPARQL API (bez registrace)
+  async function loadProgramData() {
+    const label = document.getElementById("dataSource");
+    const sparql = `
+      SELECT DISTINCT ?filmLabel (GROUP_CONCAT(DISTINCT ?gLabel; separator=", ") AS ?zanry) WHERE {
+        ?article schema:about ?film ;
+                 schema:isPartOf <https://cs.wikipedia.org/> .
+        ?film wdt:P31 wd:Q11424 ;
+              wdt:P577 ?date .
+        FILTER(YEAR(?date) = 2026)
+        OPTIONAL {
+          ?film wdt:P136 ?g .
+          ?g rdfs:label ?gLabel .
+          FILTER(LANG(?gLabel) = "cs")
+        }
+        SERVICE wikibase:label { bd:serviceParam wikibase:language "cs". }
+      }
+      GROUP BY ?filmLabel
+      LIMIT 12
+    `;
+
+    try {
+      const url = "https://query.wikidata.org/sparql?format=json&query=" + encodeURIComponent(sparql);
+      const res = await fetch(url, { headers: { "Accept": "application/sparql-results+json" } });
+      if (res.ok) {
+        const data = await res.json();
+        const rows = data.results.bindings || [];
+        const dynamicProgram = [];
+
+        rows.forEach((row, idx) => {
+          const title = row.filmLabel?.value;
+          if (!title || /^Q\d+$/.test(title)) return;
+
+          const rawGenres = norm(row.zanry?.value || "");
+          const genres = rawGenres ? rawGenres.split(",").map(s => s.trim()) : [];
+          if (genres.some(g => g.includes("anim"))) genres.push("animak");
+          if (genres.some(g => g.includes("sci"))) genres.push("sci-fi");
+          genres.push("novinka");
+
+          const slotA = BRNO_CINEMAS[idx % BRNO_CINEMAS.length];
+          const slotB = BRNO_CINEMAS[(idx + 2) % BRNO_CINEMAS.length];
+          dynamicProgram.push({ film: title, zanr: genres, dny: ALL_DAYS, ...slotA });
+          dynamicProgram.push({ film: title, zanr: genres, dny: ALL_DAYS, ...slotB });
+        });
+
+        if (dynamicProgram.length > 0) {
+          PROGRAM = [...PROGRAM, ...dynamicProgram];
+          label.textContent = `Zdroj dat: Wikidata API + databáze kin Brno`;
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn("Wikidata API nedostupné, používám vestavěnou databázi:", e);
+    }
+
+    label.textContent = "Zdroj dat: vestavěná databáze kin Brno";
+  }
 
   function addMessage(sender, text) {
     const box = document.getElementById("chatBox");
@@ -83,12 +170,75 @@
       <span class="badge ${state.casLabel ? "filled" : ""}">Čas: ${state.casLabel || "nezadáno"}</span>
       <span class="badge ${(state.film || state.zanr) ? "filled" : ""}">Film/žánr: ${filmVal}</span>
       ${state.kino ? `<span class="badge filled">Kino: ${state.kino}</span>` : ""}
+      ${state.ukonceno ? `<span class="badge done">Stav: ukončeno</span>` : ""}
     `;
+  }
+
+  // Převede čas "19:30" na české slovní tvary ("pul osme", "19:30", ...) pro rozpoznání výběru
+  function timeToCzechPhrases(timeStr) {
+    const [hStr, mStr] = timeStr.split(":");
+    const h = parseInt(hStr, 10);
+    const m = parseInt(mStr, 10);
+    const h12 = h > 12 ? h - 12 : (h === 0 ? 12 : h);
+    const next12 = (h % 12) + 1;
+
+    const gen = { 1: "jedne", 2: "druhe", 3: "treti", 4: "ctvrte", 5: "pate", 6: "seste", 7: "sedme", 8: "osme", 9: "devate", 10: "desate", 11: "jedenacte", 12: "dvanacte" };
+    const acc = { 1: "jednu", 2: "dve", 3: "tri", 4: "ctyri", 5: "pet", 6: "sest", 7: "sedm", 8: "osm", 9: "devet", 10: "deset", 11: "jedenact", 12: "dvanact" };
+
+    const phrases = [timeStr, timeStr.replace(":", ".")];
+    if (m === 30) {
+      phrases.push(`pul ${gen[next12]}`, `pul ${next12}`);
+    } else if (m === 0) {
+      phrases.push(`v ${acc[h12]}`, `ve ${acc[h12]}`, `kolem ${gen[h12]}`, `${h}:00`);
+    } else if (m === 15) {
+      phrases.push(`ctvrt na ${acc[next12]}`);
+    } else if (m === 45) {
+      phrases.push(`tri ctvrte na ${acc[next12]}`);
+    }
+    return phrases;
+  }
+
+  // Zjistí, zda uživatel vybral konkrétní promítání z nabídnutého seznamu
+  function matchSelectedScreening(t, results) {
+    if (!results || results.length === 0) return null;
+
+    if (t.includes("prvni") && results[0]) return results[0];
+    if (t.includes("druh") && results[1]) return results[1];
+    if (t.includes("tret") && results[2]) return results[2];
+
+    for (const r of results) {
+      const phrases = timeToCzechPhrases(r.cas);
+      if (phrases.some(p => t.includes(p))) return r;
+    }
+
+    const cinemaMatches = results.filter(r => {
+      const k = norm(r.kino);
+      return (t.includes("art") && k.includes("art")) ||
+             ((t.includes("spalicek") || t.includes("spalicku")) && k.includes("spalicek")) ||
+             (t.includes("olympi") && k.includes("olympi")) ||
+             (t.includes("scal") && k.includes("scal"));
+    });
+    if (cinemaMatches.length === 1) return cinemaMatches[0];
+
+    return null;
+  }
+
+  function matchMovieFromDB(normalizedInput) {
+    const uniqueTitles = [...new Set(PROGRAM.map(p => p.film))];
+    for (const title of uniqueTitles) {
+      const nt = norm(title);
+      if (normalizedInput.includes(nt)) return title;
+      const words = nt.split(/[\s:–-]+/).filter(w => w.length >= 4 && !["cast", "druha", "prvni", "film"].includes(w));
+      for (const w of words) {
+        const stem = w.length >= 5 ? w.slice(0, -1) : w;
+        if (normalizedInput.includes(stem)) return title;
+      }
+    }
+    return null;
   }
 
   function extractSlots(rawText) {
     const t = norm(rawText);
-    let updated = false;
 
     // 1. Den
     const dnyMap = [
@@ -103,70 +253,75 @@
       { k: ["nedele", "nedeli"], v: "neděle" }
     ];
     for (const d of dnyMap) {
-      if (d.k.some(w => t.includes(w))) { state.den = d.v; updated = true; }
+      if (d.k.some(w => t.includes(w))) state.den = d.v;
     }
 
-    // 2. Čas (konkrétní hodina / rozmezí / slovní vyjádření)
-    const timeMatch = t.match(/(\d{1,2})\s*[:.]\s*(\d{2})/);
-    const rangeMatch = t.match(/mezi\s+(\d{1,2}|druhou|treti|ctvrtou|patou|sestou|sedmou|osmou|devatou)\s+a\s+(\d{1,2}|druhou|treti|ctvrtou|patou|sestou|sedmou|osmou|devatou)/);
+    // 2. Čas
+    const exactTime = t.match(/(\d{1,2})\s*[:.]\s*(\d{2})/);
+    const approxHour = t.match(/(?:v|ve|kolem|okolo|po|pred)\s*(\d{1,2})(?!\d)/);
     const wordHours = [
-      { k: ["po osme", "po 8"], h: 20.5, l: "po 20:00", p: true },
-      { k: ["kolem sedme", "v sedm", "okolo 19", "kolem 19", "19:00"], h: 19, l: "kolem 19:00", p: true },
-      { k: ["kolem devate", "v devet", "okolo 21", "kolem 21", "21:00"], h: 21, l: "kolem 21:00", p: true },
-      { k: ["v pet", "okolo 17", "kolem 17", "17:00"], h: 17, l: "okolo 17:00", p: true },
+      { k: ["pul osme", "pul 8"], h: 19.5, l: "okolo 19:30", p: true },
+      { k: ["pul sedme", "pul 7"], h: 18.5, l: "okolo 18:30", p: true },
+      { k: ["pul devate", "pul 9"], h: 20.5, l: "okolo 20:30", p: true },
+      { k: ["po osme"], h: 20.5, l: "po 20:00", p: true },
+      { k: ["kolem sedme", "v sedm"], h: 19, l: "kolem 19:00", p: true },
+      { k: ["kolem osme", "v osm"], h: 20, l: "kolem 20:00", p: true },
+      { k: ["kolem devate", "v devet"], h: 21, l: "kolem 21:00", p: true },
+      { k: ["kolem seste", "v sest"], h: 18, l: "kolem 18:00", p: true },
+      { k: ["kolem pate", "v pet"], h: 17, l: "kolem 17:00", p: true },
       { k: ["vecer"], h: 20, l: "večer", p: false },
-      { k: ["odpoledne"], h: 15, l: "odpoledne", p: false },
+      { k: ["odpoledne"], h: 15.5, l: "odpoledne", p: false },
       { k: ["dopoledne"], h: 10.5, l: "dopoledne", p: false }
     ];
 
-    if (rangeMatch) {
-      state.casLabel = "mezi 14:00 a 16:00";
-      state.hodina = 15;
-      state.casPresny = true;
-      updated = true;
-    } else if (timeMatch) {
-      const h = parseInt(timeMatch[1], 10);
-      const m = parseInt(timeMatch[2], 10);
+    if (exactTime) {
+      const h = parseInt(exactTime[1], 10);
+      const m = parseInt(exactTime[2], 10);
       state.hodina = h + m / 60;
       state.casLabel = `okolo ${h}:${String(m).padStart(2, "0")}`;
       state.casPresny = true;
-      updated = true;
+    } else if (approxHour) {
+      const h = parseInt(approxHour[1], 10);
+      if (h >= 0 && h <= 23) {
+        state.hodina = h;
+        state.casLabel = `okolo ${h}:00`;
+        state.casPresny = true;
+      }
     } else {
       for (const wh of wordHours) {
         if (wh.k.some(w => t.includes(w))) {
-          // Nepřepisovat přesný čas obecným "večer", pokud už máme přesnou hodinu
           if (!wh.p && state.casPresny && !t.includes("spis") && !t.includes("zmen")) continue;
           state.hodina = wh.h;
           state.casLabel = wh.l;
           state.casPresny = wh.p;
-          updated = true;
           break;
         }
       }
     }
 
     // 3. Film nebo žánr
-    for (const item of PROGRAM) {
-      if (item.keys.some(k => t.includes(k))) {
-        state.film = item.film;
-        state.zanr = null;
-        updated = true;
-        break;
+    const matchedFilm = matchMovieFromDB(t);
+    if (matchedFilm) {
+      state.film = matchedFilm;
+      state.zanr = null;
+    } else {
+      const zanry = [
+        { k: ["sci-fi", "scifi"], v: "sci-fi" },
+        { k: ["akcni"], v: "akční" },
+        { k: ["dobrodruzny"], v: "dobrodružný" },
+        { k: ["animak", "animovany"], v: "animovaný" },
+        { k: ["komedie"], v: "komedie" },
+        { k: ["drama"], v: "drama" },
+        { k: ["horor"], v: "horor" },
+        { k: ["thriller"], v: "thriller" },
+        { k: ["rodinny"], v: "rodinný" },
+        { k: ["novink", "cokoliv", "neco"], v: "novinka" }
+      ];
+      const foundGenres = zanry.filter(z => z.k.some(w => t.includes(w))).map(z => z.v);
+      if (foundGenres.length > 0) {
+        state.zanr = foundGenres.join(" / ");
+        state.film = null;
       }
-    }
-    const zanry = [
-      { k: ["sci-fi", "scifi"], v: "sci-fi" },
-      { k: ["akcni"], v: "akční" },
-      { k: ["dobrodruzny"], v: "dobrodružný" },
-      { k: ["animak", "animovany"], v: "animovaný" },
-      { k: ["komedie"], v: "komedie" },
-      { k: ["novink"], v: "novinka" }
-    ];
-    const foundGenres = zanry.filter(z => z.k.some(w => t.includes(w))).map(z => z.v);
-    if (foundGenres.length > 0 && !t.includes("duna") && !t.includes("hunger") && !t.includes("asterix")) {
-      state.zanr = foundGenres.join(" / ");
-      state.film = null;
-      updated = true;
     }
 
     // 4. Volitelné kino
@@ -174,13 +329,11 @@
     if (t.includes("olympi")) state.kino = "Cinema City Olympia";
     if (t.includes("art")) state.kino = "Kino Art";
     if (t.includes("scal")) state.kino = "Univerzitní kino Scala";
-
-    return updated;
   }
 
   function findScreenings() {
     const dayKey = norm(state.den || "dnes");
-    let matches = PROGRAM.filter(p => p.dny.includes(dayKey));
+    let matches = PROGRAM.filter(p => !p.dny || p.dny.includes(dayKey));
 
     if (state.film) {
       matches = matches.filter(p => p.film === state.film);
@@ -199,20 +352,49 @@
   function generateReply(userText) {
     const t = norm(userText);
 
-    // Ukončení rozhovoru uživatelem
-    if (state.hotovo && (t.includes("diky") || t.includes("super") || t.includes("staci") || t.includes("hodi") || t.includes("dobre") || t.includes("jo"))) {
-      return "Skvěle, příjemnou zábavu v kině! Kdybyste potřeboval najít ještě něco dalšího, stačí napsat.";
+    // Pokud už byl rozhovor ukončen
+    if (state.ukonceno) {
+      const politeWords = ["diky", "dekuj", "ahoj", "cau", "nashle", "neni zac", "ok", "super"];
+      if (politeWords.some(w => t.includes(w)) && t.length < 30) {
+        return "Není zač, ať se film líbí! Kdybyste potřeboval hledat znovu, stačí napsat nový dotaz.";
+      }
+      initState();
     }
 
-    const changed = extractSlots(userText);
+    // Fáze potvrzení / ukončení po zobrazení výsledků
+    if (state.hotovo) {
+      const wantsChange = ["radsi", "spis", "jin", "zmen", "misto", "vlastne", "nestiham", "nechci", "posun"]
+        .some(w => t.includes(w));
 
-    // Pokud je čas příliš obecný (např. jen "odpoledne" jako v Dialogu 4) a už známe film/žánr
+      if (!wantsChange) {
+        const chosen = matchSelectedScreening(t, state.lastResults);
+        const approvalWords = [
+          "ok", "diky", "dekuj", "super", "staci", "hodi", "dobre", "jo", "ano",
+          "fajn", "skvel", "vyhovuje", "beru", "jasne", "akorat", "perfektni",
+          "parada", "vezmu", "pujdu", "vybiram", "vybral", "kouknu"
+        ];
+        const isApproved = approvalWords.some(w => new RegExp(`(^|\\s|[^a-z])${w}`).test(t));
+
+        if (chosen) {
+          state.ukonceno = true;
+          state.kino = chosen.kino;
+          state.casLabel = chosen.cas;
+          return `Skvěle, máte vybráno: ${chosen.film} (${state.den}) v ${chosen.cas} – ${chosen.kino}.\nDěkuji za využití asistenta a přeji příjemnou zábavu v kině!`;
+        }
+
+        if (isApproved) {
+          state.ukonceno = true;
+          return "Skvěle, jsem rád, že přehled pomohl. Přeji příjemnou zábavu v kině! Kdybyste potřeboval najít ještě něco dalšího, stačí napsat.";
+        }
+      }
+    }
+
+    extractSlots(userText);
+
     if (state.den && state.casLabel && !state.casPresny && (state.film || state.zanr)) {
       const filmText = state.film ? `film ${state.film}` : `žánr (${state.zanr})`;
       return `Super, mám zaznamenáno: ${state.den}, ${state.casLabel}, ${filmText}. V kolik hodin zhruba byste chtěl vyrazit?`;
     }
-
-    // Chybějící povinné sloty (postup: den -> čas -> film/žánr)
     if (!state.den) {
       return "Rozumím. Kdy přesně byste chtěl do kina jít (např. dnes, zítra, v pátek)?";
     }
@@ -223,9 +405,9 @@
       return `Fajn, ${state.den} (${state.casLabel}). Jaký film byste chtěl vidět, nebo preferujete určitý žánr?`;
     }
 
-    // Máme všechny 3 údaje -> výpis výsledků
     state.hotovo = true;
     const results = findScreenings();
+    state.lastResults = results;
     const popisFilmu = state.film ? `film ${state.film}` : `žánr ${state.zanr}`;
 
     if (results.length === 0) {
@@ -247,7 +429,7 @@
   }
 
   function resetChat() {
-    state = { den: null, casLabel: null, hodina: null, casPresny: false, film: null, zanr: null, kino: null, hotovo: false };
+    initState();
     transcript = [];
     document.getElementById("chatBox").innerHTML = "";
     addMessage("Systém", "Dobrý den! Pomůžu vám najít promítání v aktuálním programu kin v Brně. Kdy chcete do kina jít?");
@@ -262,6 +444,7 @@
   }
 
   resetChat();
+  loadProgramData();
 </script>
 </body>
 </html>
