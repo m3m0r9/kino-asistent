@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dialogový asistent – Program kin Brno (Prosinec 2026)</title>
+  <title>Dialogový asistent – Program kin Brno</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Fonts: Inter -->
@@ -79,8 +79,8 @@
         <div>
           <h1 class="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
             Dialogový asistent – Program kin Brno
-            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-500/15 text-rose-300 border border-rose-500/30">
-              15. 12. 2026
+            <span id="header-date-badge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-500/15 text-rose-300 border border-rose-500/30">
+              Načítám datum...
             </span>
           </h1>
           <p class="text-xs text-slate-400">Cinema City Velký Špalíček • Cinema City Olympia • Kino Art</p>
@@ -235,7 +235,7 @@
       <div class="bg-cinema-card border border-cinema-border rounded-2xl p-4 shadow-lg">
         <div class="flex items-center justify-between mb-2">
           <h3 class="text-sm font-semibold text-white">Repertoár kin v Brně</h3>
-          <span class="text-[11px] text-slate-400">11 titulů v DB</span>
+          <span id="catalog-count" class="text-[11px] text-slate-400">Načítám DB...</span>
         </div>
         <ul id="catalog-list" class="space-y-2 text-xs max-h-60 overflow-y-auto pr-1">
           <!-- Naplněno z JS databáze -->
@@ -248,29 +248,60 @@
   <script>
     /**
      * ============================================================================
-     * 1. DATABÁZE AKTUÁLNÍHO PROGRAMU KIN V BRNĚ (K 15. PROSINCI 2026)
+     * 1. DYNAMICKÝ KALENDÁŘ A DATABÁZE PROGRAMU KIN V BRNĚ
      * ============================================================================
-     * Referenční datum: Úterý 15. 12. 2026
      * Kina:
      *  - Cinema City Velký Špalíček (Mečová 2, Brno-střed)
      *  - Cinema City Olympia (U Dálnice 777, Modřice / Brno-jih)
      *  - Kino Art (Cihlářská 19, Brno-střed)
      */
-    const REFERENCE_DATE = {
-      dateStr: '15. 12. 2026',
-      dayKey: 'utery',
-      dayLabel: 'Úterý 15. 12.'
-    };
+    const WEEKDAY_META = [
+      { key: 'nedele',  name: 'Neděle',  short: 'Ne' },
+      { key: 'pondeli', name: 'Pondělí', short: 'Po' },
+      { key: 'utery',   name: 'Úterý',   short: 'Út' },
+      { key: 'streda',  name: 'Středa',  short: 'St' },
+      { key: 'ctvrtek', name: 'Čtvrtek', short: 'Čt' },
+      { key: 'patek',   name: 'Pátek',   short: 'Pá' },
+      { key: 'sobota',  name: 'Sobota',  short: 'So' }
+    ];
 
-    const DAYS_INFO = {
-      utery:   { key: 'utery',   label: 'Dnes (Úterý 15. 12.)', short: 'Dnes (Út)', order: 0 },
-      streda:  { key: 'streda',  label: 'Zítra (Středa 16. 12.)', short: 'Zítra (St)', order: 1 },
-      ctvrtek: { key: 'ctvrtek', label: 'Čtvrtek 17. 12.', short: 'Čtvrtek', order: 2 },
-      patek:   { key: 'patek',   label: 'Pátek 18. 12.', short: 'Pátek', order: 3 },
-      sobota:  { key: 'sobota',  label: 'Sobota 19. 12.', short: 'Sobota', order: 4 },
-      nedele:  { key: 'nedele',  label: 'Neděle 20. 12.', short: 'Neděle', order: 5 },
-      pondeli: { key: 'pondeli', label: 'Pondělí 21. 12.', short: 'Pondělí', order: 6 }
-    };
+    function buildDynamicCalendar() {
+      const now = new Date();
+      const daysInfo = {};
+      const offsetKeys = [];
+
+      for (let offset = 0; offset < 7; offset++) {
+        const d = new Date(now);
+        d.setDate(now.getDate() + offset);
+        const meta = WEEKDAY_META[d.getDay()];
+        const dateShort = `${d.getDate()}. ${d.getMonth() + 1}.`;
+
+        let label = `${meta.name} ${dateShort}`;
+        let short = meta.name;
+        if (offset === 0) { label = `Dnes (${meta.name} ${dateShort})`; short = `Dnes (${meta.short})`; }
+        if (offset === 1) { label = `Zítra (${meta.name} ${dateShort})`; short = `Zítra (${meta.short})`; }
+
+        daysInfo[meta.key] = { key: meta.key, label, short, order: offset };
+        offsetKeys.push(meta.key);
+      }
+
+      const todayMeta = WEEKDAY_META[now.getDay()];
+      return {
+        referenceDate: {
+          dateStr: `${now.getDate()}. ${now.getMonth() + 1}. ${now.getFullYear()}`,
+          dayKey: todayMeta.key,
+          dayLabel: `${todayMeta.name} ${now.getDate()}. ${now.getMonth() + 1}.`
+        },
+        daysInfo,
+        todayKey: offsetKeys[0],
+        tomorrowKey: offsetKeys[1],
+        dayAfterKey: offsetKeys[2]
+      };
+    }
+
+    const CALENDAR = buildDynamicCalendar();
+    const REFERENCE_DATE = CALENDAR.referenceDate;
+    const DAYS_INFO = CALENDAR.daysInfo;
 
     const ALL_DAYS = ['utery', 'streda', 'ctvrtek', 'patek', 'sobota', 'nedele', 'pondeli'];
     const WEEKEND_DAYS = ['sobota', 'nedele'];
@@ -282,9 +313,9 @@
     };
 
     /**
-     * Katalog filmů s aliasy pro NLU vyhledávání a žánry
+     * Záložní katalog filmů (přepíše se živými daty z program.json, pokud jsou k dispozici)
      */
-    const MOVIES_CATALOG = [
+    let MOVIES_CATALOG = [
       {
         id: 'duna3',
         title: 'Duna: Část třetí',
@@ -387,10 +418,9 @@
     ];
 
     /**
-     * Kompletní rozpis promítání (Screenings) pokrývající všechny dny v týdnu a denní doby
-     * Struktura: { movieId, cinemaKey, days: [...], time: 'HH:MM', format: '2D Dabing / Titulky / IMAX' }
+     * Záložní rozpis promítání (přepíše se živými daty z program.json, pokud jsou k dispozici)
      */
-    const SCREENINGS_DB = [
+    let SCREENINGS_DB = [
       // --- DUNA: ČÁST TŘETÍ ---
       { movieId: 'duna3', cinemaKey: 'spalicek', days: ALL_DAYS, time: '16:30', format: '2D Titulky' },
       { movieId: 'duna3', cinemaKey: 'olympia',  days: ALL_DAYS, time: '17:40', format: 'IMAX 2D Titulky' },
@@ -478,16 +508,7 @@
     }
 
     /**
-     * NLU Parser – extrahuje z jedné české věty všechny relevantní entity najednou:
-     *  - day: klíč dne ('utery', 'streda', ..., 'vikend')
-     *  - time: objekt { mode: 'exact'|'around'|'after'|'range'|'period', targetMin, minMin, maxMin, label, isVague }
-     *  - movieId: ID konkrétního filmu
-     *  - genre: rozpoznaný žánr ('akcni', 'sci-fi', 'animak', ...)
-     *  - openMovieChoice: true pokud uživatel řekne "cokoliv", "nevím", "nemám vybráno"
-     *  - cinemaKey: 'spalicek' | 'olympia' | 'art'
-     *  - selectedTimeCandidate: např. když uživatel klikne nebo napíše "ta 19:30 je super"
-     *  - isResetOrNew: žádost o nový výběr
-     *  - isDoneAck: potvrzení spokojenosti ("tohle mi stačí", "díky", "super")
+     * NLU Parser – extrahuje z jedné české věty všechny relevantní entity najednou
      */
     function parseUserUtterance(rawText, currentState) {
       const norm = normalizeText(rawText);
@@ -508,11 +529,14 @@
         result.isChangeIntent = true;
       }
 
-      // 1. EXTRAKCE DNE (Kdy)
+      // 1. EXTRAKCE DNE (Kdy) – dynamicky napojeno na aktuální den v týdnu
       const dayPatterns = [
-        { regex: /\b(dnes|dneska|dnesni|vecer dnes|utery)\b/, key: 'utery' },
-        { regex: /\b(zitra|zitrejsi|streda|ve stredu)\b/, key: 'streda' },
-        { regex: /\b(pozitri|ctvrtek|ve ctvrtek)\b/, key: 'ctvrtek' },
+        { regex: /\b(dnes|dneska|dnesni|vecer dnes)\b/, key: CALENDAR.todayKey },
+        { regex: /\b(zitra|zitrejsi)\b/, key: CALENDAR.tomorrowKey },
+        { regex: /\b(pozitri)\b/, key: CALENDAR.dayAfterKey },
+        { regex: /\b(utery)\b/, key: 'utery' },
+        { regex: /\b(streda|ve stredu)\b/, key: 'streda' },
+        { regex: /\b(ctvrtek|ve ctvrtek)\b/, key: 'ctvrtek' },
         { regex: /\b(patek|v patek)\b/, key: 'patek' },
         { regex: /\b(sobota|v sobotu)\b/, key: 'sobota' },
         { regex: /\b(nedele|v nedeli)\b/, key: 'nedele' },
@@ -575,8 +599,8 @@
       }
 
       // 5. EXTRAKCE ČASU A DENNÍ DOBY
-      // Slovní číslovky pro hodiny (v kontextu času)
-     const timeNorm = norm.replace(
+      // Odstranění odmítnutého/původního času ze věty (např. "v pět ještě nestíhám", "v 17:00 nemůžu")
+      const timeNorm = norm.replace(
         /\b(?:v|ve|na|kolem|okolo)?\s*(?:jedne|druhe|treti|ctvrte|pate|seste|sedme|osme|devate|desate|pet|sest|sedm|osm|devet|\d{1,2}(?::\d{2})?)\s*(?:hodin|hod|h|vecer|odpoledne)?\s*(?:uz|jeste)?\s*(?:nestiham|nechci|nejde|nevyhovuje|nemuzu|ne)\b/g,
         ' '
       ).replace(/\s+/g, ' ').trim();
@@ -625,7 +649,6 @@
 
       // B) Konkrétní formát HH:MM (např. 19:30, 20:15)
       if (!result.time) {
-        // <-- UPRAVENO: matchAll místo match, aby se při více časech vzal ten poslední
         const allHHMM = [...timeNorm.matchAll(/\b(\d{1,2}):(\d{2})\b/g)];
         if (allHHMM.length > 0) {
           const exactHHMM = allHHMM[allHHMM.length - 1];
@@ -672,7 +695,6 @@
       }
 
       if (!result.time) {
-        // <-- UPRAVENO: matchAll místo match, aby se vybrala poslední platná hodina ve větě
         const allHours = [...timeNorm.matchAll(/\b(?:kolem|okolo|cca|asi|ve|v|na)?\s*(jedne|druhe|treti|ctvrte|pate|seste|sedme|osme|devate|desate|pet|sest|sedm|osm|devet|\d{1,2})\s*(?:hodin|hod|h|vecer|odpoledne)?\b/g)];
         const validHours = allHours.filter(m => {
           const tok = m[1];
@@ -754,7 +776,7 @@
      * ============================================================================
      */
     function findMatchingScreenings(state) {
-      const dayKey = state.day || 'utery';
+      const dayKey = state.day || REFERENCE_DATE.dayKey;
       let candidates = SCREENINGS_DB.filter(s => s.days.includes(dayKey));
 
       // Filtr podle kina (pokud bylo zadáno)
@@ -1378,6 +1400,31 @@
       });
     }
 
+    /**
+     * Načtení aktuální databáze z program.json (pokud existuje a není prázdná)
+     */
+    async function loadLiveProgramDatabase() {
+      const badge = document.getElementById('header-date-badge');
+      if (badge) badge.textContent = REFERENCE_DATE.dateStr;
+
+      try {
+        const res = await fetch(`./program.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+
+        if (Array.isArray(data.movies) && data.movies.length > 0 && Array.isArray(data.screenings) && data.screenings.length > 0) {
+          MOVIES_CATALOG = data.movies;
+          SCREENINGS_DB = data.screenings;
+          if (badge) badge.textContent = `${REFERENCE_DATE.dateStr} • živá DB`;
+        }
+      } catch (e) {
+        // Při lokálním otevření nebo prázdném program.json zůstane vestavěná databáze
+      }
+
+      const countEl = document.getElementById('catalog-count');
+      if (countEl) countEl.textContent = `${MOVIES_CATALOG.length} titulů v DB`;
+    }
+
     // Event Listeners
     chatFormEl.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1398,7 +1445,8 @@
     });
 
     // Inicializace po načtení stránky
-    window.addEventListener('DOMContentLoaded', () => {
+    window.addEventListener('DOMContentLoaded', async () => {
+      await loadLiveProgramDatabase();
       renderCatalogPanel();
       startNewConversation();
     });
