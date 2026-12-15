@@ -576,6 +576,12 @@
 
       // 5. EXTRAKCE ČASU A DENNÍ DOBY
       // Slovní číslovky pro hodiny (v kontextu času)
+     const timeNorm = norm.replace(
+        /\b(?:v|ve|na|kolem|okolo)?\s*(?:jedne|druhe|treti|ctvrte|pate|seste|sedme|osme|devate|desate|pet|sest|sedm|osm|devet|\d{1,2}(?::\d{2})?)\s*(?:hodin|hod|h|vecer|odpoledne)?\s*(?:uz|jeste)?\s*(?:nestiham|nechci|nejde|nevyhovuje|nemuzu|ne)\b/g,
+        ' '
+      ).replace(/\s+/g, ' ').trim();
+
+      // Slovní číslovky pro hodiny (v kontextu času)
       const wordHours = {
         'jedne': 13, 'jedna': 13,
         'druhe': 14, 'dvou': 14, 'dve': 14,
@@ -590,7 +596,7 @@
       };
 
       // A) Rozmezí "mezi X a Y" (např. "mezi druhou a čtvrtou" nebo "mezi 14 a 16")
-      const rangeWordMatch = norm.match(/\bmezi\s+([a-z0-9:]+)\s+a\s+([a-z0-9:]+)/);
+      const rangeWordMatch = timeNorm.match(/\bmezi\s+([a-z0-9:]+)\s+a\s+([a-z0-9:]+)/);
       if (rangeWordMatch) {
         const parseEndpoint = (token) => {
           if (wordHours[token]) return wordHours[token] * 60;
@@ -619,8 +625,10 @@
 
       // B) Konkrétní formát HH:MM (např. 19:30, 20:15)
       if (!result.time) {
-        const exactHHMM = norm.match(/\b(\d{1,2}):(\d{2})\b/);
-        if (exactHHMM) {
+        // <-- UPRAVENO: matchAll místo match, aby se při více časech vzal ten poslední
+        const allHHMM = [...timeNorm.matchAll(/\b(\d{1,2}):(\d{2})\b/g)];
+        if (allHHMM.length > 0) {
+          const exactHHMM = allHHMM[allHHMM.length - 1];
           const h = parseInt(exactHHMM[1], 10);
           const m = parseInt(exactHHMM[2], 10);
           const total = h * 60 + m;
@@ -631,7 +639,7 @@
             result.selectedTimeCandidate = hhmmStr;
           }
 
-          const isAfter = /\b(po|od)\s+\d{1,2}:\d{2}/.test(norm);
+          const isAfter = new RegExp(`\\b(?:po|od)\\s+${exactHHMM[1]}:${exactHHMM[2]}`).test(timeNorm);
           result.time = {
             mode: isAfter ? 'after' : 'around',
             targetMin: total,
@@ -646,7 +654,7 @@
       // C) "po osmé", "po 20", "kolem sedmé", "okolo 17", "v 19 hodin", "v pět"
       if (!result.time) {
         // Hledání "po <hodina>"
-        const afterMatch = norm.match(/\bpo\s+(jedne|druhe|treti|ctvrte|pate|seste|sedme|osme|devate|desate|\d{1,2})\b/);
+        const afterMatch = timeNorm.match(/\bpo\s+(jedne|druhe|treti|ctvrte|pate|seste|sedme|osme|devate|desate|\d{1,2})\b/);
         if (afterMatch) {
           const tok = afterMatch[1];
           let h = wordHours[tok] || parseInt(tok, 10);
@@ -664,35 +672,36 @@
       }
 
       if (!result.time) {
-        // Hledání "(kolem|okolo|v|ve|na|cca)? <hodina>"
-        const hourMatch = norm.match(/\b(?:kolem|okolo|cca|asi|ve|v|na)?\s*(jedne|druhe|treti|ctvrte|pate|seste|sedme|osme|devate|desate|pet|sest|sedm|osm|devet|\d{1,2})\s*(?:hodin|hod|h|vecer|odpoledne)?\b/);
-        if (hourMatch) {
+        // <-- UPRAVENO: matchAll místo match, aby se vybrala poslední platná hodina ve větě
+        const allHours = [...timeNorm.matchAll(/\b(?:kolem|okolo|cca|asi|ve|v|na)?\s*(jedne|druhe|treti|ctvrte|pate|seste|sedme|osme|devate|desate|pet|sest|sedm|osm|devet|\d{1,2})\s*(?:hodin|hod|h|vecer|odpoledne)?\b/g)];
+        const validHours = allHours.filter(m => {
+          const tok = m[1];
+          return !((tok === '3' && timeNorm.includes('birds')) || (tok === '2' && timeNorm.includes('noc')));
+        });
+        if (validHours.length > 0) {
+          const hourMatch = validHours[validHours.length - 1];
           const tok = hourMatch[1];
-          // Vyhneme se záměně čísla v názvu filmu (např. "Angry Birds 3" nebo "Šílená noc 2")
-          const isPartOfMovieTitle = (tok === '3' && norm.includes('birds')) || (tok === '2' && norm.includes('noc'));
-          if (!isPartOfMovieTitle) {
-            let h = wordHours[tok] || parseInt(tok, 10);
-            if (!isNaN(h)) {
-              if (h >= 1 && h <= 11 && !/\b(dopoledne|rano)\b/.test(norm)) {
-                h += 12;
-              }
-              const total = h * 60;
-              result.time = {
-                mode: 'around',
-                targetMin: total,
-                minMin: total - 75,
-                maxMin: total + 75,
-                label: `kolem ${minutesToTime(total)}`,
-                isVague: false
-              };
+          let h = wordHours[tok] || parseInt(tok, 10);
+          if (!isNaN(h)) {
+            if (h >= 1 && h <= 11 && !/\b(dopoledne|rano)\b/.test(timeNorm)) {
+              h += 12;
             }
+            const total = h * 60;
+            result.time = {
+              mode: 'around',
+              targetMin: total,
+              minMin: total - 75,
+              maxMin: total + 75,
+              label: `kolem ${minutesToTime(total)}`,
+              isVague: false
+            };
           }
         }
       }
 
       // D) Denní doby (dopoledne, odpoledne, podvečer, večer)
       if (!result.time) {
-        if (/\b(dopoledne|rano)\b/.test(norm)) {
+        if (/\b(dopoledne|rano)\b/.test(timeNorm)) {
           result.time = {
             mode: 'period',
             targetMin: 11 * 60,
@@ -701,7 +710,7 @@
             label: 'dopoledne',
             isVague: true
           };
-        } else if (/\b(odpoledne)\b/.test(norm)) {
+        } else if (/\b(odpoledne)\b/.test(timeNorm)) {
           result.time = {
             mode: 'period',
             targetMin: 15 * 60,
@@ -710,7 +719,7 @@
             label: 'odpoledne',
             isVague: true
           };
-        } else if (/\b(podvecer)\b/.test(norm)) {
+        } else if (/\b(podvecer)\b/.test(timeNorm)) {
           result.time = {
             mode: 'period',
             targetMin: 17 * 60 + 30,
@@ -719,7 +728,7 @@
             label: 'v podvečer',
             isVague: true
           };
-        } else if (/\b(vecer|vecerni)\b/.test(norm)) {
+        } else if (/\b(vecer|vecerni)\b/.test(timeNorm)) {
           result.time = {
             mode: 'period',
             targetMin: 19 * 60 + 30,
