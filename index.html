@@ -572,29 +572,49 @@
       }
 
       // 4. EXTRAKCE ŽÁNRU NEBO OTEVŘENÉ VOLBY
-      if (!result.movieId) {
+        if (!result.movieId) {
+        // Odstranění odmítnutého žánru (např. "nechci animák", "něco jiného než animák")
+        const genreNorm = norm.replace(
+          /\b(?:nechci|bez|nez|misto)\s+(?:zadny\s+)?(?:animak|animovany|animovane|pohadka|pohadku|sci fi|scifi|akcni|akcnak|dobrodruzny|komedie|komedii|fantasy|drama|horor|vanocni|cesky|novinku|novinky|klubovy)\b/g,
+          ' '
+        ).replace(/\s+/g, ' ').trim();
+
         const genreMap = [
-          { regex: /\b(animak|animovany|animovane|pohadka|pohadku|detsky|pro deti)\b/, genre: 'animák', label: 'animovaný film' },
-          { regex: /\b(sci fi|scifi)\b/, genre: 'sci-fi', label: 'sci-fi' },
-          { regex: /\b(akcni|akcnak)\b/, genre: 'akční', label: 'akční' },
-          { regex: /\b(dobrodruzny|dobrodruzne)\b/, genre: 'dobrodružný', label: 'dobrodružný' },
-          { regex: /\b(komedie|komedii|sranda|vtipny)\b/, genre: 'komedie', label: 'komedie' },
-          { regex: /\b(fantasy)\b/, genre: 'fantasy', label: 'fantasy' },
-          { regex: /\b(drama)\b/, genre: 'drama', label: 'drama' },
-          { regex: /\b(vanocni|vanoce)\b/, genre: 'vánoční', label: 'vánoční' },
-          { regex: /\b(cesky|ceskou|ceske)\b/, genre: 'český', label: 'český film' },
-          { regex: /\b(novinka|novinku|novinky)\b/, genre: 'novinka', label: 'novinka' },
-          { regex: /\b(klubovy|klubove|artovy)\b/, genre: 'klubový', label: 'klubový film' }
+          { regex: /\b(animak|animovany|animovane|pohadka|pohadku|detsky|pro deti)\b/g, genre: 'animák' },
+          { regex: /\b(sci fi|scifi)\b/g, genre: 'sci-fi' },
+          { regex: /\b(akcni|akcnak)\b/g, genre: 'akční' },
+          { regex: /\b(dobrodruzny|dobrodruzne)\b/g, genre: 'dobrodružný' },
+          { regex: /\b(komedie|komedii|sranda|vtipny)\b/g, genre: 'komedie' },
+          { regex: /\b(fantasy)\b/g, genre: 'fantasy' },
+          { regex: /\b(drama)\b/g, genre: 'drama' },
+          { regex: /\b(horor|horory|strasidelny)\b/g, genre: 'horor' },
+          { regex: /\b(vanocni|vanoce)\b/g, genre: 'vánoční' },
+          { regex: /\b(cesky|ceskou|ceske)\b/g, genre: 'český' },
+          { regex: /\b(novinka|novinku|novinky)\b/g, genre: 'novinka' },
+          { regex: /\b(klubovy|klubove|artovy)\b/g, genre: 'klubový' }
         ];
+
+        // Vybereme POSLEDNÍ zmíněný kladný žánr ve větě
+        let lastGenreMatch = null;
         for (const g of genreMap) {
-          if (g.regex.test(norm)) {
-            result.genre = g.genre;
-            break;
+          for (const m of genreNorm.matchAll(g.regex)) {
+            if (!lastGenreMatch || m.index > lastGenreMatch.index) {
+              lastGenreMatch = { index: m.index, genre: g.genre };
+            }
           }
         }
+        if (lastGenreMatch) {
+          result.genre = lastGenreMatch.genre;
+        }
 
-        if (/\b(cokoliv|cokoli|nevim|nemam vybrano|jedno|neco dobreho|co bezi|co davaji|prehled)\b/.test(norm)) {
+        // Pokud uživatel odmítl předchozí žánr nebo chce "něco jiného", přepneme na volný výběr
+        const rejectedPreviousGenre = genreNorm !== norm && !result.genre;
+        if (
+          rejectedPreviousGenre ||
+          /\b(cokoliv|cokoli|nevim|nemam vybrano|jedno|neco dobreho|neco jineho|jiny zanr|co bezi|co davaji|co hraji|prehled)\b/.test(genreNorm)
+        ) {
           result.openMovieChoice = true;
+          result.isChangeIntent = true;
         }
       }
 
